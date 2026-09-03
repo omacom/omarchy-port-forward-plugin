@@ -15,8 +15,10 @@ Panel {
   readonly property real openIndicatorInlineOffset: bar && bar.vertical ? 0 : Style.spaceReal(1.5)
 
   readonly property color foreground: bar ? bar.foreground : Color.foreground
-  readonly property color urgent: bar ? bar.urgent : Color.urgent
-  readonly property color dim: Qt.darker(foreground, 1.55)
+  readonly property color dim: Color.muted
+  readonly property color accent: Color.accent
+  readonly property color urgent: Color.urgent
+  readonly property color attention: Color.accent
   readonly property color barForegroundColor: bar ? bar.barForeground : Color.foreground
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property color hoverFill: bar ? Style.hoverFillFor(bar.foreground, Color.accent) : Style.hoverFill
@@ -165,8 +167,8 @@ Panel {
 
   function statusColor(status) {
     if (status === "active") return foreground
-    if (status === "connecting") return Qt.lighter(dim, 1.2)
-    if (status === "auth") return urgent
+    if (status === "connecting") return accent
+    if (status === "auth") return attention
     if (status === "error") return urgent
     return dim
   }
@@ -276,9 +278,9 @@ Panel {
       text: root.iconGlyph
       font.family: root.fontFamily
       font.pixelSize: Style.font.icon
-      color: svc.authCount > 0 ? root.urgent
+      color: svc.authCount > 0 ? root.attention
            : svc.activeCount > 0 ? root.barForegroundColor
-           : Qt.darker(root.barForegroundColor, 1.55)
+           : root.dim
     }
 
     MouseArea {
@@ -368,7 +370,10 @@ Panel {
             // Error text quotes the remote server's stderr — never let Qt
             // auto-detect markup in it.
             textFormat: Text.PlainText
-            color: (svc.notice === "" && (headerError !== "" || headerAuth !== "")) ? root.urgent : root.dim
+            color: svc.notice !== "" ? root.dim
+                 : headerError !== "" ? root.urgent
+                 : headerAuth !== "" ? root.attention
+                 : root.dim
             font.family: root.fontFamily
             font.pixelSize: Style.font.bodySmall
             wrapMode: Text.WordWrap
@@ -651,7 +656,7 @@ Panel {
     Text {
       text: parent.label
       visible: text !== ""
-      color: Qt.darker(root.foreground, 1.4)
+      color: root.dim
       font.family: root.fontFamily
       font.pixelSize: Style.font.bodySmall
     }
@@ -747,7 +752,9 @@ Panel {
               : svc.forwardSubtitle(fwdRow.forward)
           // Error text quotes the remote server's stderr — plain text only.
           textFormat: Text.PlainText
-          color: (fwdRow.status === "error" || fwdRow.needsAuth) ? root.urgent : root.dim
+          color: fwdRow.status === "error" ? root.urgent
+               : fwdRow.needsAuth ? root.attention
+               : root.dim
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
           elide: Text.ElideRight
@@ -759,7 +766,7 @@ Panel {
         iconText: root.glyphKey
         tooltipText: fwdRow.needsAuth ? "Open authentication page" : "Trust host key & retry"
         foreground: root.foreground
-        hoverColor: root.urgent
+        hoverColor: root.attention
         fontFamily: root.fontFamily
         Layout.alignment: Qt.AlignVCenter
         onClicked: {

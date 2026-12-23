@@ -37,6 +37,8 @@ Item {
   // Normalized list of forward definitions.
   property var forwards: []
   property bool loaded: false
+  // The file is there but can't be read, so nothing may be saved over it.
+  property bool storeUnreadable: false
   property bool sshAvailable: true
 
   // Runtime state, keyed by forward id.
@@ -54,6 +56,7 @@ Item {
   // Header error line, derived from current state so it clears the moment the
   // offending forward is stopped, retried, or deleted (no sticky string).
   function currentErrorText() {
+    if (storeUnreadable) return "Can't read ~/.config/omarchy/port-forwards.json — fix it to change your forwards"
     for (var i = 0; i < forwards.length; i++) {
       var id = String(forwards[i].id)
       if (statusOf(id) === "error") return forwardTitle(forwards[i]) + ": " + errorOf(id)
@@ -143,11 +146,15 @@ Item {
     if (raw !== "") {
       try {
         var parsed = JSON.parse(raw)
-        if (parsed && Array.isArray(parsed.forwards)) list = parsed.forwards
+        list = parsed.forwards || []
+        if (Array.isArray(parsed) || !Array.isArray(list)) throw new Error("no list of forwards")
       } catch (e) {
         console.warn("port-forward: could not parse", storePath, e)
+        storeUnreadable = true
+        return
       }
     }
+    storeUnreadable = false
     var normalized = []
     for (var i = 0; i < list.length; i++) {
       var n = normalizeForward(list[i])
@@ -162,12 +169,20 @@ Item {
     schedulePoll(0)
   }
 
+  // Whether the list may be changed: while the file can't be read, saving
+  // would replace every forward in it.
+  function canSave() {
+    if (storeUnreadable) flash(currentErrorText())
+    return !storeUnreadable
+  }
+
   function save() {
     var payload = { version: 1, forwards: forwards }
     store.setText(JSON.stringify(payload, null, 2) + "\n")
   }
 
   function addForward(def) {
+    if (!canSave()) return null
     var n = normalizeForward({
       id: genId(), label: def.label, localPort: def.localPort, sshTarget: def.sshTarget,
       remoteHost: def.remoteHost, remotePort: def.remotePort, autostart: def.autostart, extraOptions: def.extraOptions
@@ -180,6 +195,7 @@ Item {
   }
 
   function updateForward(id, def) {
+    if (!canSave()) return false
     var key = String(id)
     var wasActive = isActive(key)
     var next = []
@@ -204,6 +220,7 @@ Item {
   }
 
   function removeForward(id) {
+    if (!canSave()) return
     var key = String(id)
     stop(key)
     forwards = forwards.filter(function(f) { return String(f.id) !== key })
@@ -497,8 +514,11 @@ Item {
     watchChanges: true
     atomicWrites: true
     printErrors: false
+    onFileChanged: reload()
     onLoaded: root._loadFrom(text())
     onLoadFailed: function(error) {
+      root.storeUnreadable = error !== FileViewError.FileNotFound
+      if (root.storeUnreadable) return
       root.forwards = []
       root.loaded = true
       root.changed()

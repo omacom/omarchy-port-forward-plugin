@@ -215,6 +215,7 @@ Item {
 
   function forwardCommand(f, trustHostKey) {
     var rh = (f.remoteHost && String(f.remoteHost).length) ? String(f.remoteHost) : "localhost"
+    if (rh.indexOf(":") !== -1 && rh.charAt(0) !== "[") rh = "[" + rh + "]"
     var spec = f.localPort + ":" + rh + ":" + f.remotePort
     var cmd = ["ssh", "-N", "-T",
       "-o", "BatchMode=yes",

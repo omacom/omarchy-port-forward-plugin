@@ -141,25 +141,22 @@ Item {
   // --- persistence ---------------------------------------------------------
 
   function _loadFrom(txt) {
-    var list = []
-    var raw = String(txt || "").trim()
-    if (raw !== "") {
-      try {
-        var parsed = JSON.parse(raw)
-        list = parsed.forwards || []
-        if (Array.isArray(parsed) || !Array.isArray(list)) throw new Error("no list of forwards")
-      } catch (e) {
-        console.warn("port-forward: could not parse", storePath, e)
-        storeUnreadable = true
-        return
+    var normalized = []
+    try {
+      var parsed = JSON.parse(txt.trim() || "{}")
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("expected an object")
+      var list = Object.keys(parsed).length === 0 ? [] : parsed.forwards
+      if (!Array.isArray(list)) throw new Error("no list of forwards")
+      for (var i = 0; i < list.length; i++) {
+        var n = normalizeForward(list[i])
+        if (n) normalized.push(n)
       }
+    } catch (e) {
+      console.warn("port-forward: could not parse", storePath, e)
+      storeUnreadable = true
+      return
     }
     storeUnreadable = false
-    var normalized = []
-    for (var i = 0; i < list.length; i++) {
-      var n = normalizeForward(list[i])
-      if (n) normalized.push(n)
-    }
     forwards = normalized
     loaded = true
     changed()
@@ -169,11 +166,9 @@ Item {
     schedulePoll(0)
   }
 
-  // Whether the list may be changed: while the file can't be read, saving
-  // would replace every forward in it.
   function canSave() {
     if (storeUnreadable) flash(currentErrorText())
-    return !storeUnreadable
+    return loaded && !storeUnreadable
   }
 
   function save() {
@@ -517,12 +512,8 @@ Item {
     onFileChanged: reload()
     onLoaded: root._loadFrom(text())
     onLoadFailed: function(error) {
-      root.storeUnreadable = error !== FileViewError.FileNotFound
-      if (root.storeUnreadable) return
-      root.forwards = []
-      root.loaded = true
-      root.changed()
-      root.schedulePoll(0)
+      if (error === FileViewError.FileNotFound) root._loadFrom("{}")
+      else root.storeUnreadable = true
     }
   }
 
